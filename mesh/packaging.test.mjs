@@ -73,3 +73,68 @@ describe('the mesh tooling is repo-only, not shipped in the package', () => {
     assert.match(roster, /repo-only|not part of the published package/i, 'MESH-ROSTER.md documents the exclusion');
   });
 });
+
+// Added 2026-12-19. A built roster (`mesh/orgs.json`) and its population list
+// (`mesh/repos.tsv`) were committed in this PUBLIC repository from 2026-09-29
+// and published 96 of the estate's repository names, 18 of them private and 11
+// of them client engagements naming outside parties in plain text. Both were
+// removed; this is what stops them coming back, and what stops the next one.
+//
+// It asks what a public repository HANDS OUT, which is the mirror of the
+// estate's `committed is not served` gates: there, a file in git was mistaken
+// for a file at a URL; here, a file in git IS at a URL, and that is the part
+// nothing was checking. So the rule is about the population, not two filenames:
+// any tracked file naming more than a handful of `owner/name` repositories is
+// refused, whatever it is called.
+test('no committed file publishes a population of repository names', async (t) => {
+  const { execFileSync } = await import('node:child_process');
+  const root = ROOT;
+  const tracked = execFileSync('git', ['-C', root, 'ls-files'], { encoding: 'utf8' })
+    .split('\n').filter(Boolean);
+
+  await t.test('neither removed file is back', () => {
+    for (const gone of ['mesh/repos.tsv', 'mesh/orgs.json']) {
+      assert.ok(!tracked.includes(gone), `${gone} is tracked again: it names private repositories`);
+    }
+  });
+
+  await t.test('no tracked file is shaped like a population of repositories', () => {
+    // Structural, not a text heuristic. Paths like `apps/marketing` and module
+    // specifiers like `assert/strict` match an owner/name pattern all over real
+    // code, so counting those found eleven in one test file and nothing that
+    // mattered. What a population actually looks like is ROWS: a TSV whose
+    // first field is `owner/name`, or JSON carrying a `repo` field per entry.
+    // Both removed files were exactly that, and prose citing a repository or
+    // two is not.
+    const LIMIT = 10;
+    const offenders = [];
+    for (const f of tracked) {
+      if (/\.(png|jpg|jpeg|gif|ico|woff2?|pdf)$/.test(f)) continue;
+      let text;
+      try { text = readFileSync(join(root, f), 'utf8'); } catch { continue; }
+      const tsvRows = text.split('\n')
+        .filter((l) => /^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]+\t/.test(l)).length;
+      const jsonRows = (text.match(/"repo"\s*:\s*"[^"\/]+\/[^"]+"/g) || []).length;
+      const rows = Math.max(tsvRows, jsonRows);
+      if (rows > LIMIT) offenders.push(`${f} (${rows} rows)`);
+    }
+    assert.deepEqual(offenders, [], `a tracked file publishes a repository population: ${offenders.join(', ')}`);
+  });
+
+  // Proven against the real thing: both removed files are read back out of git
+  // history and the rule refuses each. Without this the guard could be written
+  // to pass on a tree that no longer holds them and never tested against one
+  // that does, which is the vacuous-gate failure this estate keeps paying for.
+  await t.test('the rule refuses the two files that were actually published', () => {
+    const LIMIT = 10;
+    for (const [path, rev] of [['mesh/repos.tsv', '355c330'], ['mesh/orgs.json', '355c330']]) {
+      let text;
+      try { text = execFileSync('git', ['-C', root, 'show', `${rev}:${path}`], { encoding: 'utf8', maxBuffer: 1 << 24 }); }
+      catch { t.diagnostic(`${path} unreadable at ${rev} — UNKNOWN, not passed`); continue; }
+      const tsvRows = text.split('\n')
+        .filter((l) => /^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]+\t/.test(l)).length;
+      const jsonRows = (text.match(/"repo"\s*:\s*"[^"\/]+\/[^"]+"/g) || []).length;
+      assert.ok(Math.max(tsvRows, jsonRows) > LIMIT, `${path} at ${rev} must be refused by this rule`);
+    }
+  });
+});

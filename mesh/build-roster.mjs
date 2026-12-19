@@ -1,12 +1,19 @@
 #!/usr/bin/env node
-// Build estate/orgs.json (mesh-roster/1) by MEASURING each repo's charter in a
-// sibling checkout under a root, from the population list repos.tsv. A repo not
-// checked out is reported present:false, roles:null, valid:null — unread, never
-// counted as zero.
+// Build a mesh-roster/1 document by MEASURING each repo's charter in a sibling
+// checkout under a root, from a population list the operator supplies. A repo
+// not checked out is reported present:false, roles:null, valid:null — unread,
+// never counted as zero.
 //
-//   node build-roster.mjs <repos.tsv> <checkout-root> <aao-check.mjs> > orgs.json
+//   node build-roster.mjs <population.tsv> <checkout-root> <aao-check.mjs> > <roster.json>
 //
-// repos.tsv rows are `owner/name \t kind \t dir [\t reason]`. The optional
+// The population list and the roster it builds BOTH name repositories, and most
+// of this estate's are private. Neither belongs in this public repository: a
+// built roster and its population were committed here from 2026-09-29 until
+// 2026-12-19 and published 96 repository names, 18 private and 11 client
+// engagements. Keep both in a private checkout; this file is the instrument,
+// not the data.
+//
+// Rows are `owner/name \t kind \t dir [\t reason [\t listing]]`. The optional
 // fourth column is WHY a repository carries no charter on purpose — client work
 // whose grant is not ours to make, an empty placeholder awaiting its first
 // push, a dormant archive, the org profile. It is recorded as the org's
@@ -21,10 +28,18 @@ import { execFileSync } from 'node:child_process';
 const [tsvPath, root, aaoCheck] = process.argv.slice(2);
 const rows = readFileSync(tsvPath, 'utf8').split('\n').filter(Boolean).map((l) => l.split('\t'));
 const PRIVATE_KINDS = new Set(['client']);
-const PRIVATE_REPOS = new Set(['second-brain', 'ritualos', 'FlashyMobileLegacy', 'FlashyGold', 'michaelgord', 'sarahgord', 'multibank-litigation', 'mystandard-website']);
+// Which repositories are private is a fact about the population, so it is read
+// from the population file's own fifth column and never hardcoded here. Eight
+// private repository names sat in this constant in a PUBLIC repository until
+// 2026-12-19: a denylist of private names published to say that those names are
+// private is the exposure it was written to prevent, inverted. An unreadable or
+// absent column means the row is NOT asserted public: `listing` is then omitted
+// rather than guessed, because the schema makes it optional and an unread fact
+// must never render as a claim.
+const LISTINGS = new Set(['public', 'private']);
 const slug = (n) => n.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
-const orgs = rows.map(([full, kind, dir, reason]) => {
+const orgs = rows.map(([full, kind, dir, reason, listingCol]) => {
   const [, name] = full.split('/');
   const d = join(root, dir === 'dot-github' ? '.github' : dir);
   const cp = join(d, 'flashyos.roles.json');
@@ -38,13 +53,15 @@ const orgs = rows.map(([full, kind, dir, reason]) => {
     try { execFileSync('node', [aaoCheck, 'validate', cp], { stdio: 'pipe' }); valid = true; }
     catch { valid = false; }
   }
-  const listing = (PRIVATE_KINDS.has(kind) || PRIVATE_REPOS.has(name)) ? 'private' : 'public';
+  const declared = (listingCol || '').trim();
+  if (declared && !LISTINGS.has(declared)) throw new Error(`${full}: listing "${declared}" is neither public nor private`);
+  const listing = PRIVATE_KINDS.has(kind) ? 'private' : declared || null;
   const org = {
     repo: full,
     org: slug(name),
     kind,
     charter: { present, roles, valid },
-    listing,
+    ...(listing ? { listing } : {}),
     served: { domain: null, handshake: null },
     provision: 'pending',
   };

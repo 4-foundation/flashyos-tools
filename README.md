@@ -105,14 +105,13 @@ oversight: `files` in `package.json` is `["src", "README.md", "LICENSE"]`, so
 
 The reason is that the library answers questions any repository can ask about
 itself, whereas the mesh instruments only mean anything *inside this estate*:
-they read `mesh/repos.tsv` — a fixed population of the estate's own
-repositories — and measure charters in sibling checkouts under a checkout root.
+they take a population of the estate's own repositories as an argument and
+measure charters in sibling checkouts under a checkout root.
 An external consumer who runs `npm i @flashyos/tools` gets `publishedDirs`,
 `servedAt`, `classify` and the rest; the mesh tools are run in place from a
 checkout of this repository (`node mesh/build-roster.mjs …`), never imported
 from the package. Shipping them would put a second copy of `aao`'s vendored
-checker and a 77-row estate roster into a package whose README, exports and
-`bin` describe neither — the silent kind of drift this estate is built to
+checker into a package whose README, exports and `bin` describe neither — the silent kind of drift this estate is built to
 refuse. `mesh/MESH-ROSTER.md` says the same from the other side, and
 `mesh/packaging.test.mjs` holds the boundary so it cannot erode by accident.
 
