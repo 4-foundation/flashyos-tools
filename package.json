@@ -3,14 +3,14 @@
   "version": "0.1.0",
   "description": "Two small answers to questions that fail silently.",
   "license": "Apache-2.0",
-  "author": "Flashy Labs",
+  "author": "Agente Labs",
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/AgenteLabs/flashyos-tools.git"
+    "url": "git+https://github.com/4-foundation/flashyos-tools.git"
   },
-  "homepage": "https://github.com/AgenteLabs/flashyos-tools#readme",
-  "bugs": "https://github.com/AgenteLabs/flashyos-tools/issues",
+  "homepage": "https://github.com/4-foundation/flashyos-tools#readme",
+  "bugs": "https://github.com/4-foundation/flashyos-tools/issues",
   "engines": {
     "node": ">=20"
   },

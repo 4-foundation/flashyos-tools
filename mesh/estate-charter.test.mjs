@@ -56,25 +56,66 @@ test('the generator refuses to overwrite an existing charter', () => {
   assert.equal(readFileSync(join(dir, 'flashyos.roles.json'), 'utf8'), before, 'charter unchanged');
 });
 
-test('the committed roster validates against its checker', () => {
-  const out = execFileSync('node', [ROSTER, 'check', join(here, 'orgs.json')], { encoding: 'utf8' });
+// These three tests drove the roster that used to be committed here as
+// `mesh/orgs.json`, built from a population list `mesh/repos.tsv`. Both were
+// removed on 2026-12-19: a PUBLIC repository was naming 96 of the estate's
+// repositories, 18 of which that generated file itself marked private, and 11
+// of which were client work naming outside parties in plain text. The
+// instruments stay, because they answer a real question; the population does
+// not travel with them, and a checkout root supplies it.
+//
+// They are stronger for the change. A test over a committed data file can only
+// ever assert what is true of that file; these drive the checker and the
+// planner with a roster built here, so they assert that the RULES hold for any
+// roster, which is what the instruments promise. The estate's own rule, one
+// field over: assert on behaviour, never on a file's contents.
+function roster(orgs, extra = {}) {
+  return { contract: 'mesh-roster/1', generated: '2026-12-19', orgs, ...extra };
+}
+const ORG = (repo, org, over = {}) => ({
+  repo, org, kind: 'tooling',
+  charter: { present: true, roles: 5, valid: true },
+  provision: 'pending', ...over,
+});
+function rosterFile(doc) {
+  const dir = mkdtempSync(join(tmpdir(), 'roster-'));
+  const file = join(dir, 'orgs.json');
+  writeFileSync(file, JSON.stringify(doc, null, 2));
+  return file;
+}
+
+test('a well-formed roster validates against its checker', () => {
+  const file = rosterFile(roster([
+    ORG('FlashyLabs/one', 'one'),
+    ORG('FlashyLabs/two', 'two', { charter: { present: false, roles: null, valid: null } }),
+  ]));
+  const out = execFileSync('node', [ROSTER, 'check', file], { encoding: 'utf8' });
   assert.match(out, /mesh-roster\/1/);
 });
 
-test('every roster org slug is unique and kebab; every repo unique', () => {
-  const doc = JSON.parse(readFileSync(join(here, 'orgs.json'), 'utf8'));
-  const orgs = new Set(), repos = new Set();
-  for (const o of doc.orgs) {
-    assert.match(o.org, /^[a-z0-9]+(-[a-z0-9]+)*$/, `slug ${o.org}`);
-    assert.ok(!orgs.has(o.org), `duplicate slug ${o.org}`); orgs.add(o.org);
-    assert.ok(!repos.has(o.repo), `duplicate repo ${o.repo}`); repos.add(o.repo);
-    // a present charter's measured role count is a positive integer
-    if (o.charter.present) assert.ok(Number.isInteger(o.charter.roles) && o.charter.roles > 0);
+test('the checker refuses a duplicate repo, a duplicate slug and a slug that is not kebab', () => {
+  const cases = [
+    [[ORG('FlashyLabs/one', 'one'), ORG('FlashyLabs/one', 'two')], /duplicate repo/],
+    [[ORG('FlashyLabs/one', 'one'), ORG('FlashyLabs/two', 'one')], /duplicate org slug/],
+    [[ORG('FlashyLabs/one', 'One_Org')], /org/],
+  ];
+  for (const [orgs, expected] of cases) {
+    const file = rosterFile(roster(orgs));
+    let failed = false, output = '';
+    try { execFileSync('node', [ROSTER, 'check', file], { encoding: 'utf8', stdio: 'pipe' }); }
+    catch (e) { failed = true; output = `${e.stdout || ''}${e.stderr || ''}`; }
+    assert.ok(failed, `expected a refusal for ${JSON.stringify(orgs)}`);
+    assert.match(output, expected);
   }
 });
 
 test('the provision planner names a tier per ready org and refuses --commit without DATABASE_URL', () => {
-  const plan = execFileSync('node', [PROVISION, join(here, 'orgs.json'), '--json'], { encoding: 'utf8' });
+  const file = rosterFile(roster([
+    ORG('FlashyLabs/five', 'five'),
+    ORG('FlashyLabs/ten', 'ten', { charter: { present: true, roles: 10, valid: true } }),
+    ORG('FlashyLabs/none', 'none', { charter: { present: false, roles: null, valid: null } }),
+  ]));
+  const plan = execFileSync('node', [PROVISION, file, '--json'], { encoding: 'utf8' });
   const doc = JSON.parse(plan);
   assert.equal(doc.contract, 'provision-plan/1');
   for (const p of doc.plan) {
@@ -85,7 +126,7 @@ test('the provision planner names a tier per ready org and refuses --commit with
   // --commit refuses without DATABASE_URL (a live org is a person's write)
   const env = { ...process.env }; delete env.DATABASE_URL;
   let failed = false;
-  try { execFileSync('node', [PROVISION, join(here, 'orgs.json'), '--commit'], { env, stdio: 'pipe' }); }
+  try { execFileSync('node', [PROVISION, file, '--commit'], { env, stdio: 'pipe' }); }
   catch { failed = true; }
   assert.ok(failed, '--commit must refuse without DATABASE_URL');
 });

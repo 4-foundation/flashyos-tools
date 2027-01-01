@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/FlashyLabs/flashyos-tools/blob/main/mesh/mesh-roster-1.schema.json",
+  "$id": "https://github.com/4-foundation/flashyos-tools/blob/main/mesh/mesh-roster-1.schema.json",
   "title": "mesh-roster/1",
   "description": "Every repository the estate owns, its AAO org slug, its kind, and whether it carries a valid charter — the population the claim 'every repo is a five-agent mesh organisation' is measured against.",
   "type": "object",
